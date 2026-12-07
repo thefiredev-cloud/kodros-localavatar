@@ -14,7 +14,30 @@ Makes a talking-head video from one photo and a script, entirely on your own mac
 
 A photo and a script go in; a captioned talking-head MP4 comes out, all on your machine.
 
-![Architecture](docs/architecture.svg)
+```mermaid
+flowchart LR
+  subgraph b0["Your machine, no network after setup"]
+    ui["Web UI or CLI<br/>127.0.0.1:8870, jobs in 0700 folders"]
+    pipeline["Pipeline<br/>make(): split, voice, animate, render"]
+    gpu["GPU check<br/>real CUDA context or fail in a second"]
+    tts["Kokoro TTS<br/>CPU on purpose, cached per sentence"]
+    engine["SadTalker engine<br/>own venv (torch 2.1), one stage at a time"]
+    gfpgan["GFPGAN face restore<br/>optional, quality best"]
+    render["ffmpeg render<br/>fit to aspect, captions, loudnorm"]
+    weights[("Pinned weights<br/>SadTalker, GFPGAN, Kokoro on local disk")]
+    out[("MP4 and JSON<br/>video plus manifest on local disk")]
+  end
+  input["Photo and script<br/>or your own audio"]
+  input -->|"upload or path"| ui
+  ui ==>|"one job"| pipeline
+  gpu -->|"CUDA ok or clear error"| pipeline
+  pipeline ==>|"sentences"| tts
+  tts ==>|"narration with timing"| engine
+  engine -.->|"frames"| gfpgan
+  gfpgan ==>|"restored frames"| render
+  weights -->|"load"| engine
+  render ==>|"write"| out
+```
 
 1. **One job.** The CLI or the web UI on `127.0.0.1:8870`. Loopback only.
 2. **GPU check.** A real CUDA context is created first; a missing GPU fails in about a second with a clear message. `--cpu` skips it.
