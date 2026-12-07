@@ -12,16 +12,17 @@ Makes a talking-head video from one photo and a script, entirely on your own mac
 
 ## How it works
 
-```mermaid
-flowchart LR
-  in["Photo + script<br/>or your own audio"] --> tts["Kokoro TTS<br/>CPU, cached narration"]
-  tts -->|audio| sad["SadTalker<br/>own venv, one stage at a time"]
-  sad --> gfp["GFPGAN<br/>face restore, optional"]
-  gfp --> ren["ffmpeg render<br/>fit, captions, loudnorm"]
-  ren --> out["MP4 + JSON<br/>on local disk"]
-```
+A photo and a script go in; a captioned talking-head MP4 comes out, all on your machine.
 
-The script is split into sentences, voiced chunk by chunk with exact timing, then the audio drives expression and pose in SadTalker. The renderer pads or trims so the video ends with the audio, applies the aspect layout, burns captions and normalizes loudness. Before any GPU work it checks that a CUDA context can really be created, and fails in about a second with a clear message if not. `--cpu` skips the GPU.
+![Architecture](docs/architecture.svg)
+
+1. **One job.** The CLI or the web UI on `127.0.0.1:8870`. Loopback only.
+2. **GPU check.** A real CUDA context is created first; a missing GPU fails in about a second with a clear message. `--cpu` skips it.
+3. **Voice.** The script is split into sentences and voiced with Kokoro on the CPU, cached per chunk. Your own recording can replace it.
+4. **Animate.** SadTalker runs in its own venv, one stage at a time, driven by the audio. GFPGAN restores face detail when quality is `best`.
+5. **Render.** One ffmpeg pass fits the aspect, burns captions, normalizes loudness and ends the video with the audio. Output: `video.mp4` plus a JSON manifest.
+
+Walkthrough with source paths: [docs/architecture.md](docs/architecture.md).
 
 ## Stack
 
