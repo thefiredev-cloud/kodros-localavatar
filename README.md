@@ -12,16 +12,40 @@ Makes a talking-head video from one photo and a script, entirely on your own mac
 
 ## How it works
 
+A photo and a script go in; a captioned talking-head MP4 comes out, all on your machine.
+
 ```mermaid
 flowchart LR
-  in["Photo + script<br/>or your own audio"] --> tts["Kokoro TTS<br/>CPU, cached narration"]
-  tts -->|audio| sad["SadTalker<br/>own venv, one stage at a time"]
-  sad --> gfp["GFPGAN<br/>face restore, optional"]
-  gfp --> ren["ffmpeg render<br/>fit, captions, loudnorm"]
-  ren --> out["MP4 + JSON<br/>on local disk"]
+  subgraph b0["Your machine, no network after setup"]
+    ui["Web UI or CLI<br/>127.0.0.1:8870, jobs in 0700 folders"]
+    pipeline["Pipeline<br/>make(): split, voice, animate, render"]
+    gpu["GPU check<br/>real CUDA context or fail in a second"]
+    tts["Kokoro TTS<br/>CPU on purpose, cached per sentence"]
+    engine["SadTalker engine<br/>own venv (torch 2.1), one stage at a time"]
+    gfpgan["GFPGAN face restore<br/>optional, quality best"]
+    render["ffmpeg render<br/>fit to aspect, captions, loudnorm"]
+    weights[("Pinned weights<br/>SadTalker, GFPGAN, Kokoro on local disk")]
+    out[("MP4 and JSON<br/>video plus manifest on local disk")]
+  end
+  input["Photo and script<br/>or your own audio"]
+  input -->|"upload or path"| ui
+  ui ==>|"one job"| pipeline
+  gpu -->|"CUDA ok or clear error"| pipeline
+  pipeline ==>|"sentences"| tts
+  tts ==>|"narration with timing"| engine
+  engine -.->|"frames"| gfpgan
+  gfpgan ==>|"restored frames"| render
+  weights -->|"load"| engine
+  render ==>|"write"| out
 ```
 
-The script is split into sentences, voiced chunk by chunk with exact timing, then the audio drives expression and pose in SadTalker. The renderer pads or trims so the video ends with the audio, applies the aspect layout, burns captions and normalizes loudness. Before any GPU work it checks that a CUDA context can really be created, and fails in about a second with a clear message if not. `--cpu` skips the GPU.
+1. **One job.** The CLI or the web UI on `127.0.0.1:8870`. Loopback only.
+2. **GPU check.** A real CUDA context is created first; a missing GPU fails in about a second with a clear message. `--cpu` skips it.
+3. **Voice.** The script is split into sentences and voiced with Kokoro on the CPU, cached per chunk. Your own recording can replace it.
+4. **Animate.** SadTalker runs in its own venv, one stage at a time, driven by the audio. GFPGAN restores face detail when quality is `best`.
+5. **Render.** One ffmpeg pass fits the aspect, burns captions, normalizes loudness and ends the video with the audio. Output: `video.mp4` plus a JSON manifest.
+
+Walkthrough with source paths: [docs/architecture.md](docs/architecture.md).
 
 ## Stack
 
